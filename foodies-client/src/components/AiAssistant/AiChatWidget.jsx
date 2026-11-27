@@ -21,7 +21,7 @@ const AiChatWidget = ({ isFullPage = false }) => {
     {
       id: 'welcome',
       role: 'assistant',
-      text: "👋 Hi! I'm Foodie AI — Your Personal Food Assistant. Tell me what you're craving, your budget, or your nutrition goals, and I'll find or build the perfect meal for you!",
+      text: "Hi! How can I help with your order today? You can search dishes, ask for meal combos under a budget, or check nutrition details.",
       suggestedActions: ["Spicy meal for two under ₹500", "High protein meal", "Vegetarian under ₹200"]
     }
   ]);
@@ -307,7 +307,7 @@ const AiChatWidget = ({ isFullPage = false }) => {
                     ref={inputRef}
                     className="ai-chat-input"
                     rows="1"
-                    placeholder="Ask Foodie AI (e.g. 'Spicy dinner for 2 under ₹500')..."
+                    placeholder="Ask for dishes, meal combos, or nutrition..."
                     value={input}
                     onChange={(e) => setInput(e.target.value)}
                     onKeyDown={handleKeyDown}
@@ -328,7 +328,7 @@ const AiChatWidget = ({ isFullPage = false }) => {
                   </button>
                 </div>
                 <div className="ai-footer-disclaimer">
-                  Verified server pricing • Taxes and delivery calculated at checkout
+                  Taxes and delivery are calculated at checkout
                 </div>
               </div>
             </>

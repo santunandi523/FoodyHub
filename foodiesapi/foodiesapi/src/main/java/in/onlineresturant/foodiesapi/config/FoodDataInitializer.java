@@ -22,14 +22,14 @@ public class FoodDataInitializer implements CommandLineRunner {
         try {
             long count = foodRepository.count();
             if (count == 0) {
-                log.info("Database is empty. Seeding initial dishes with nutritional data...");
+                log.info("No menu items found. Seeding initial dishes...");
                 seedInitialDishes();
             } else {
-                log.info("Checking and enriching existing {} food items with nutritional metadata if missing...", count);
+                log.info("Verifying food items have nutrition fields...");
                 enrichExistingDishes();
             }
         } catch (Exception e) {
-            log.warn("Database initialization check skipped or failed: {}", e.getMessage());
+            log.warn("Database initialization check skipped: {}", e.getMessage());
         }
     }
 
@@ -37,7 +37,7 @@ public class FoodDataInitializer implements CommandLineRunner {
         List<FoodEntity> sampleFoods = List.of(
                 FoodEntity.builder()
                         .name("Hyderabadi Chicken Biryani")
-                        .description("Fragrant basmati rice cooked with succulent spiced chicken, saffron, and aromatic herbs.")
+                        .description("Fragrant basmati rice cooked with spiced chicken pieces and aromatic spices.")
                         .price(280.0)
                         .category("Biriyani")
                         .imageUrl("https://images.unsplash.com/photo-1563379091339-03b21ab4a4f8?w=600")
@@ -55,16 +55,16 @@ public class FoodDataInitializer implements CommandLineRunner {
                                 .servingUnit("g")
                                 .isVegetarian(false)
                                 .allergens(List.of("Dairy"))
-                                .dataSource("Restaurant Verified Standard")
+                                .dataSource("Restaurant Menu")
                                 .isVerified(true)
                                 .build())
                         .build(),
 
                 FoodEntity.builder()
                         .name("Paneer Butter Masala")
-                        .description("Rich and creamy cottage cheese cubes simmered in a mildly spiced tomato-butter gravy.")
+                        .description("Cottage cheese cubes cooked in a creamy, buttery tomato gravy.")
                         .price(220.0)
-                        .category("Biriyani") // or Indian Mains
+                        .category("Biriyani") // Indian Mains
                         .imageUrl("https://images.unsplash.com/photo-1631452180519-c014fe946bc7?w=600")
                         .available(true)
                         .isVegetarian(true)
@@ -80,14 +80,14 @@ public class FoodDataInitializer implements CommandLineRunner {
                                 .servingUnit("g")
                                 .isVegetarian(true)
                                 .allergens(List.of("Dairy", "Nuts"))
-                                .dataSource("Standard Recipe Laboratory")
+                                .dataSource("Restaurant Menu")
                                 .isVerified(true)
                                 .build())
                         .build(),
 
                 FoodEntity.builder()
                         .name("Veggie Farmhouse Pizza")
-                        .description("Crisp hand-tossed crust loaded with bell peppers, olives, mushrooms, sweet corn, and mozzarella.")
+                        .description("Crispy pizza topped with bell peppers, olives, mushrooms, sweet corn, and mozzarella.")
                         .price(260.0)
                         .category("Pizza")
                         .imageUrl("https://images.unsplash.com/photo-1513104890138-7c749659a591?w=600")
@@ -105,14 +105,14 @@ public class FoodDataInitializer implements CommandLineRunner {
                                 .servingUnit("g")
                                 .isVegetarian(true)
                                 .allergens(List.of("Gluten", "Dairy"))
-                                .dataSource("USDA Standard Recipe")
+                                .dataSource("Restaurant Menu")
                                 .isVerified(true)
                                 .build())
                         .build(),
 
                 FoodEntity.builder()
                         .name("Crispy Chicken Burger")
-                        .description("Tender golden fried chicken patty with lettuce, tangy mayo, and cheddar on a toasted sesame bun.")
+                        .description("Crispy fried chicken patty topped with fresh lettuce, mayo, and cheese on a toasted bun.")
                         .price(180.0)
                         .category("Burger")
                         .imageUrl("https://images.unsplash.com/photo-1568901346375-23c9450c58cd?w=600")
@@ -130,14 +130,14 @@ public class FoodDataInitializer implements CommandLineRunner {
                                 .servingUnit("g")
                                 .isVegetarian(false)
                                 .allergens(List.of("Gluten", "Egg", "Dairy"))
-                                .dataSource("Standard Fast Casual Analysis")
+                                .dataSource("Restaurant Menu")
                                 .isVerified(true)
                                 .build())
                         .build(),
 
                 FoodEntity.builder()
                         .name("Grilled Chicken Protein Salad")
-                        .description("Fresh baby greens, grilled chicken strips, cherry tomatoes, cucumbers, and a light vinaigrette.")
+                        .description("Grilled chicken breast tossed with fresh greens, cherry tomatoes, and light dressing.")
                         .price(190.0)
                         .category("Salads")
                         .imageUrl("https://images.unsplash.com/photo-1540420773420-3366772f4999?w=600")
@@ -155,14 +155,14 @@ public class FoodDataInitializer implements CommandLineRunner {
                                 .servingUnit("g")
                                 .isVegetarian(false)
                                 .allergens(List.of())
-                                .dataSource("Dietary Nutrition Lab")
+                                .dataSource("Standard Recipe")
                                 .isVerified(true)
                                 .build())
                         .build(),
 
                 FoodEntity.builder()
                         .name("Spicy Paneer Tikka Roll")
-                        .description("Smoky tandoori paneer cubes wrapped in whole wheat flatbread with mint chutney and pickled onions.")
+                        .description("Tandoori spiced paneer cubes wrapped in flatbread with onions and mint chutney.")
                         .price(140.0)
                         .category("Rolls")
                         .imageUrl("https://images.unsplash.com/photo-1626777552726-4a6b54c97e46?w=600")
@@ -180,14 +180,14 @@ public class FoodDataInitializer implements CommandLineRunner {
                                 .servingUnit("g")
                                 .isVegetarian(true)
                                 .allergens(List.of("Gluten", "Dairy"))
-                                .dataSource("Standard Recipe Laboratory")
+                                .dataSource("Restaurant Menu")
                                 .isVerified(true)
                                 .build())
                         .build(),
 
                 FoodEntity.builder()
                         .name("Chocolate Lava Cake")
-                        .description("Warm molten chocolate cake with a gooey center.")
+                        .description("Warm chocolate cake with a molten melted chocolate center.")
                         .price(120.0)
                         .category("Cake")
                         .imageUrl("https://images.unsplash.com/photo-1606313564200-e75d5e30476c?w=600")
@@ -205,14 +205,14 @@ public class FoodDataInitializer implements CommandLineRunner {
                                 .servingUnit("g")
                                 .isVegetarian(true)
                                 .allergens(List.of("Gluten", "Dairy", "Soy"))
-                                .dataSource("Bakery Standard Recipe")
+                                .dataSource("Bakery Recipe")
                                 .isVerified(true)
                                 .build())
                         .build()
         );
 
         foodRepository.saveAll(sampleFoods);
-        log.info("Successfully seeded {} sample dishes with verified nutritional metrics.", sampleFoods.size());
+        log.info("Initialized default menu items: {}", sampleFoods.size());
     }
 
     private void enrichExistingDishes() {
@@ -267,7 +267,7 @@ public class FoodDataInitializer implements CommandLineRunner {
                         .servingUnit("g")
                         .isVegetarian(food.getIsVegetarian())
                         .allergens(List.of())
-                        .dataSource("Estimated from Standard Recipe Guidelines")
+                        .dataSource("Recipe Estimate")
                         .isVerified(false)
                         .build());
                 dishUpdated = true;
@@ -280,7 +280,7 @@ public class FoodDataInitializer implements CommandLineRunner {
         }
 
         if (modified) {
-            log.info("Enriched existing dishes with nutritional metadata.");
+            log.info("Updated existing dishes with default nutrition values.");
         }
     }
 }

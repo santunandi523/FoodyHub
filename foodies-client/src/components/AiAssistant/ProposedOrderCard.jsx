@@ -80,8 +80,8 @@ const ProposedOrderCard = ({ proposedOrder, onOrderUpdated }) => {
     <div className="proposed-order-card">
       <div className="proposed-order-header d-flex justify-content-between align-items-center">
         <div>
-          <span className="badge bg-warning text-dark me-2">Proposed Meal</span>
-          <strong>Server-Verified Plan</strong>
+          <span className="badge bg-warning text-dark me-2">Suggested Meal</span>
+          <strong>Combo Summary</strong>
         </div>
         <button className="btn btn-link btn-sm text-danger text-decoration-none p-0" onClick={handleClear} title="Clear Proposed Order">
           <i className="bi bi-trash3 me-1"></i>Clear
@@ -172,7 +172,7 @@ const ProposedOrderCard = ({ proposedOrder, onOrderUpdated }) => {
       {/* Pricing Breakdown */}
       <div className="proposed-totals-box bg-light p-2 rounded small mb-2 border">
         <div className="d-flex justify-content-between mb-1">
-          <span className="text-muted">Subtotal (Verified)</span>
+          <span className="text-muted">Subtotal</span>
           <span>&#8377;{proposedOrder.subtotal?.toFixed(2)}</span>
         </div>
         <div className="d-flex justify-content-between mb-1">

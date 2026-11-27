@@ -17,7 +17,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/ai")
 @RequiredArgsConstructor
-@CrossOrigin("*")
 public class AiAssistantController {
 
     private final AiAssistantService aiAssistantService;

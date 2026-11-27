@@ -63,7 +63,7 @@ const FoodRecommendationCard = ({ food, onAddToProposed }) => {
             </span>
           ) : (
             <span className="ai-nutri-chip text-muted">
-              <i className="bi bi-info-circle me-1"></i>Nutrition unavail.
+              <i className="bi bi-info-circle me-1"></i>No nutrition data
             </span>
           )}
           {protein !== undefined && protein !== null && (

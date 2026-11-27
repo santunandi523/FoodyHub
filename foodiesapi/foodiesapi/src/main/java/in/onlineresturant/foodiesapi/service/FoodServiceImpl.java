@@ -42,9 +42,29 @@ public class FoodServiceImpl implements FoodService {
 
     @Override
     public String uploadFile(MultipartFile file) {
+        if (file == null || file.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Image file is required");
+        }
+
+        // Validate content type against allowed image formats
+        String contentType = file.getContentType();
+        if (contentType == null || !(contentType.equalsIgnoreCase("image/jpeg") ||
+                contentType.equalsIgnoreCase("image/png") ||
+                contentType.equalsIgnoreCase("image/webp") ||
+                contentType.equalsIgnoreCase("image/jpg"))) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid file format. Only JPEG, PNG, and WebP images are allowed");
+        }
 
         try {
-            String filenameExtension = file.getOriginalFilename().substring(file.getOriginalFilename().lastIndexOf(".") + 1);
+            String originalName = file.getOriginalFilename();
+            String filenameExtension = "jpg";
+            if (originalName != null && originalName.contains(".")) {
+                String ext = originalName.substring(originalName.lastIndexOf(".") + 1).toLowerCase();
+                if (List.of("jpg", "jpeg", "png", "webp").contains(ext)) {
+                    filenameExtension = ext;
+                }
+            }
+
             String key = UUID.randomUUID().toString() + "." + filenameExtension;
             if (bucketName == null || bucketName.isEmpty() || bucketName.contains("dummy")) {
                 throw new RuntimeException("S3 credentials/bucket not configured.");
@@ -52,8 +72,7 @@ public class FoodServiceImpl implements FoodService {
             PutObjectRequest putObjectRequest = PutObjectRequest.builder()
                     .bucket(bucketName)
                     .key(key)
-                    .acl("public-read")
-                    .contentType(file.getContentType())
+                    .contentType(contentType)
                     .build();
             PutObjectResponse response = s3Client.putObject(putObjectRequest, RequestBody.fromBytes(file.getBytes()));
 
@@ -62,6 +81,8 @@ public class FoodServiceImpl implements FoodService {
             } else {
                 throw new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "File upload Failed");
             }
+        } catch (ResponseStatusException rse) {
+            throw rse;
         } catch (Exception e) {
             System.err.println("S3 upload failed or bypassed, falling back to dummy image URL: " + e.getMessage());
             return "https://images.unsplash.com/photo-1546069901-ba9599a7e63c?w=600";

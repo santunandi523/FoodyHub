@@ -1,225 +1,199 @@
-# Foodies Platform: System Architecture & Technical Specification 📐
+# System Architecture & Technical Specifications
 
-This document provides a comprehensive technical breakdown of the architecture, subsystems, data flow pipelines, security guardrails, database models, and AI engine design powering the **Foodies (FoodyHub)** full-stack application.
-
----
-
-## 1. Executive Architectural Overview
-
-The Foodies application is engineered around a clean, layered micro-monolith backend paired with decoupled React customer and administrative frontends. The core innovation lies in the integration of an **AI Food Ordering Assistant** and an **AI Nutrition & Calorie Analyzer** that operate strictly as trusted services above live MongoDB data.
-
-### Core Architectural Principles:
-1. **Zero Hallucination Guarantee**: The AI engine never generates synthetic food items, imaginary discounts, or made-up prices. All recommendations are grounded in live database documents.
-2. **Deterministic Server-Side Arithmetic**: Macro sums, item subtotals, tax (10%), and delivery charges (₹10) are strictly calculated by Java code in Spring Boot. The client and LLM outputs are treated as untrusted.
-3. **Cart & Payment Safety Isolation**: The AI manages a detached `proposed_orders` document. The AI is structurally incapable of invoking payment APIs or finalizing orders. A user must deliberately review and transfer items to the real shopping cart (`carts`) to enter the standard Razorpay checkout flow.
-4. **Dual AI Engine Resilience**: Supports external LLM providers (**Google Gemini 1.5 Flash** or **OpenAI**) with seamless automatic fallback to an internal deterministic NLP engine if credentials are not configured or rate limits are reached.
+This document describes the technical architecture, data flows, and subsystem interactions of the Foodies platform.
 
 ---
 
-## 2. High-Level Component Architecture
+## 1. System Overview
+
+Foodies is structured as a decoupled multi-tier web application:
+* **Frontend Tier**: Two single-page applications built with React and Vite:
+  * Customer web app (`foodies-client`) running on port `5173`.
+  * Restaurant administrative portal (`adminpanel`) running on port `5174`.
+* **Backend Tier**: A Spring Boot application (`foodiesapi`) running on port `8080`, providing RESTful APIs for catalog browsing, user authentication, cart management, Razorpay payment verification, and the ordering assistant.
+* **Data & Storage Tier**: 
+  * MongoDB for document persistence (foods, carts, orders, users, proposed orders, conversation logs).
+  * AWS S3 bucket for storing uploaded dish images.
+  * Razorpay payment gateway for transaction verification.
+
+---
+
+## 2. High-Level Component Layout
 
 ```mermaid
 graph TB
-    subgraph ClientTier ["Client Presentation Layer"]
-        UserApp["Customer Web Application\n(React 19 + Vite 8)\nPort 5173"]
-        AdminApp["Restaurant Admin Portal\n(React 19 + Vite 8)\nPort 5174"]
+    subgraph Clients ["Client Applications"]
+        Customer["Customer Web App (React)\nPort 5173"]
+        Admin["Admin Portal (React)\nPort 5174"]
     end
 
-    subgraph ApiGatewayTier ["API & Security Gateway Layer"]
-        CORS["CORS Filter\n(Allowed Origins Config)"]
-        SecFilterChain["Spring Security 6 Filter Chain"]
-        JWTFilter["JwtAuthenticateFilter\n(Stateless Bearer Token Extraction)"]
+    subgraph SecurityLayer ["Security & Routing"]
+        CORS["CORS Configuration"]
+        FilterChain["Spring Security Filter Chain"]
+        JWT["JwtAuthenticateFilter"]
     end
 
-    subgraph ControllerTier ["REST Controller Layer"]
-        AuthCtrl["AuthController\n(/api/login, /api/register)"]
-        FoodCtrl["FoodController\n(/api/foods/**)"]
-        CartCtrl["CartController\n(/api/cart/**)"]
-        OrderCtrl["OrderController\n(/api/orders/**)"]
-        AiCtrl["AiAssistantController\n(/api/ai/**)"]
-        NutriCtrl["NutritionController\n(/api/nutrition/**)"]
+    subgraph Controllers ["Controllers"]
+        AuthController["AuthController"]
+        FoodController["FoodController"]
+        CartController["CartController"]
+        OrderController["OrderController"]
+        AiController["AiAssistantController"]
+        NutritionController["NutritionController"]
     end
 
-    subgraph CoreServiceTier ["Core Business Services Layer"]
-        UserSvc["UserService & AppUserDetailsService"]
-        FoodSvc["FoodService (CRUD & S3 Upload)"]
-        CartSvc["CartService (Active Cart Mutator)"]
-        OrderSvc["OrderService (Razorpay Client & Verification)"]
+    subgraph Services ["Core Services"]
+        UserService["UserService"]
+        FoodService["FoodService"]
+        CartService["CartService"]
+        OrderService["OrderService"]
     end
 
-    subgraph AiServiceTier ["AI & Nutrition Engine Layer"]
-        AiAssistantSvc["AiAssistantService (Session & Ownership)"]
-        LlmSvc["LlmService (Gemini / OpenAI / Fallback NLP)"]
-        ToolRegistry["AiToolRegistry (Validated Dispatcher)"]
-        FoodSearchSvc["FoodSearchService (Query & Constraint Engine)"]
-        MealPlanSvc["MealPlanningService (Multi-Person Combinations)"]
-        ProposedOrderSvc["ProposedOrderService (Lifecycle & Price Audit)"]
-        NutriSvc["NutritionService (Java Macro Math)"]
+    subgraph AssistantEngine ["Assistant Services"]
+        AssistantService["AiAssistantService"]
+        LlmService["LlmService"]
+        ToolRegistry["AiToolRegistry"]
+        FoodSearchService["FoodSearchService"]
+        MealPlanningService["MealPlanningService"]
+        ProposedOrderService["ProposedOrderService"]
+        NutritionService["NutritionService"]
     end
 
-    subgraph DataStorageTier ["Persistence & Cloud Infrastructure"]
-        Mongo["MongoDB Atlas / Local (Port 27017)\n[foods, carts, orders, users, proposed_orders, ai_conversations]"]
-        S3["Amazon AWS S3 Bucket\n(foodyhub-foods)"]
-        RazorpayApi["Razorpay Payment Gateway API"]
+    subgraph Data ["Databases & External APIs"]
+        MongoDB[("MongoDB Database")]
+        S3["AWS S3 Storage"]
+        RazorpayClient["Razorpay API"]
+        ExternalLLM["Gemini / OpenAI API"]
     end
 
-    UserApp -->|"HTTPS / JSON"| CORS
-    AdminApp -->|"HTTPS / JSON"| CORS
-    CORS --> SecFilterChain
-    SecFilterChain --> JWTFilter
-    JWTFilter --> AuthCtrl & FoodCtrl & CartCtrl & OrderCtrl & AiCtrl & NutriCtrl
+    Customer --> CORS
+    Admin --> CORS
+    CORS --> FilterChain --> JWT
+    JWT --> Controllers
 
-    AuthCtrl --> UserSvc
-    FoodCtrl --> FoodSvc
-    CartCtrl --> CartSvc
-    OrderCtrl --> OrderSvc
-    AiCtrl --> AiAssistantSvc & ProposedOrderSvc
-    NutriCtrl --> NutriSvc
+    AuthController --> UserService --> MongoDB
+    FoodController --> FoodService --> MongoDB & S3
+    CartController --> CartService --> MongoDB
+    OrderController --> OrderService --> MongoDB & RazorpayClient
 
-    AiAssistantSvc --> LlmSvc
-    LlmSvc --> ToolRegistry
-    ToolRegistry --> FoodSearchSvc & MealPlanSvc & ProposedOrderSvc & NutriSvc
+    AiController --> AssistantService & ProposedOrderService
+    NutritionController --> NutritionService --> MongoDB
 
-    UserSvc --> Mongo
-    FoodSvc --> Mongo & S3
-    CartSvc --> Mongo
-    OrderSvc --> Mongo & RazorpayApi
-    FoodSearchSvc --> Mongo
-    ProposedOrderSvc --> Mongo
-    NutriSvc --> Mongo
-    ProposedOrderSvc -.->|"Transfer to Real Cart"| CartSvc
+    AssistantService --> LlmService --> ToolRegistry
+    ToolRegistry --> FoodSearchService & MealPlanningService & ProposedOrderService & NutritionService
+    FoodSearchService & ProposedOrderService --> MongoDB
+    LlmService -.-> ExternalLLM
 ```
 
 ---
 
-## 3. Subsystem Breakdown
+## 3. Subsystem Workflows
 
-### 3.1 AI Food Ordering Assistant Subsystem
+### 3.1 Ordering Assistant & Tool Calling Flow
 
-The assistant subsystem orchestrates natural language processing, user intent extraction, tool execution, and session management.
+When a user interacts with the chatbot widget, requests are processed through backend tools rather than arbitrary database queries:
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor User as Customer (React Client)
+    actor Customer as User (Browser)
     participant Ctrl as AiAssistantController
     participant Svc as AiAssistantService
-    participant LLM as LlmService (Gemini / Fallback NLP)
+    participant LLM as LlmService
     participant Reg as AiToolRegistry
     participant Search as FoodSearchService
     participant Prop as ProposedOrderService
-    participant DB as MongoDB (foods, proposed_orders)
+    participant DB as MongoDB
 
-    User->>Ctrl: POST /api/ai/chat {"message": "Spicy meal for two under ₹500"}
-    Ctrl->>Svc: handleChat(request, authenticatedUserId)
-    Svc->>DB: Load/Create AiConversationEntity
+    Customer->>Ctrl: POST /api/ai/chat {"message": "Spicy dinner for two under 500"}
+    Ctrl->>Svc: handleChat(request, userId)
+    Svc->>DB: Load or initialize conversation entity
     Svc->>LLM: processUserMessage(message, history, userId, sessionId)
     
-    note over LLM,Reg: Intent Recognition: Meal Planning for 2 within ₹500 budget
+    note over LLM,Reg: Tool Dispatch: buildMealPlan
     LLM->>Reg: executeTool("buildMealPlan", {budget: 500, numberOfPeople: 2, spice: "spicy"})
-    Reg->>Search: searchFoods(criteria: spice=spicy, budgetTarget=445)
+    Reg->>Search: searchFoods(criteria)
     Search->>DB: Query foods collection
-    DB-->>Search: Return matching FoodEntities
-    Reg->>Prop: setProposedOrderItems(userId, sessionId, selectedItems)
-    Prop->>Prop: Recalculate Subtotal, Shipping (₹10), Tax (10%), Macros
-    Prop->>DB: Save ProposedOrderEntity
-    Prop-->>Reg: Return ProposedOrderResponse
-    Reg-->>LLM: Tool Result Payload
+    DB-->>Search: Return available matching foods
+    Reg->>Prop: setProposedOrderItems(userId, sessionId, items)
+    Prop->>Prop: Calculate subtotal, delivery (10), tax (10%), macros
+    Prop->>DB: Save proposed order
+    Prop-->>Reg: Return proposed order summary
+    Reg-->>LLM: Return tool response payload
     
-    LLM-->>Svc: LlmExecutionResult (Chat text + ProposedOrder + Nutrition)
-    Svc->>DB: Append user & assistant messages to conversation
+    LLM-->>Svc: Execution result (reply text, proposed order, nutrition summary)
+    Svc->>DB: Save chat messages
     Svc-->>Ctrl: ChatResponse DTO
-    Ctrl-->>User: 200 OK (Render chat bubble + ProposedOrderCard + Food Cards)
+    Ctrl-->>Customer: 200 OK (Render chat response + meal cards)
 ```
 
-#### The 6 AI Backend Tools:
-The LLM communicates exclusively through structured function calling using narrow, typed backend tools implemented in `AiToolRegistry`:
-
-| Tool Name | Parameters | Responsibility |
-| :--- | :--- | :--- |
-| `searchAvailableFoods` | `query`, `category`, `maxPrice`, `isVegetarian`, `spicePreference`, `minProtein`, `maxCalories`, `limit` | Live search filtered by dietary constraints and price. Returns available menu items or closest alternatives. |
-| `getFoodDetails` | `foodId` or `foodName` | Fetches comprehensive details for a specific dish directly from database. |
-| `getFoodNutrition` | `foodId` or `foodName` | Retrieves macronutrient breakdown and data source verification for a dish. |
-| `buildMealPlan` | `budget`, `numberOfPeople`, `isVegetarian`, `spicePreference`, `maxCalories`, `minProtein` | Assembles a balanced multi-dish meal combination fitting within budget accounting for taxes and delivery. |
-| `modifyProposedOrder` | `action` (ADD, REMOVE, REPLACE, UPDATE_QTY, CLEAR), `foodId`, `foodName`, `replaceWithFoodName`, `quantity` | Modifies the server-side proposed order and recalculates verified subtotals. |
-| `getProposedOrderSummary`| *(none)* | Returns the user's current proposed order, live pricing, and aggregated macro metrics. |
+#### Tool Registry Definitions
+The assistant interacts with the backend using 6 registered tool methods in `AiToolRegistry`:
+1. `searchAvailableFoods`: Filters available dishes by query, category, maximum price, vegetarian preference, and spice level.
+2. `getFoodDetails`: Looks up dish specifications by ID or name.
+3. `getFoodNutrition`: Returns macro details and verification source for a given item.
+4. `buildMealPlan`: Selects a combination of dishes for a given number of people fitting a target budget (accounting for delivery and tax).
+5. `modifyProposedOrder`: Applies changes (ADD, REMOVE, REPLACE, UPDATE_QTY, CLEAR) to the user's proposed meal.
+6. `getProposedOrderSummary`: Retrieves the current proposed meal, verified subtotal, and nutrition metrics.
 
 ---
 
-### 3.2 AI Nutrition & Calorie Analyzer Subsystem
+### 3.2 Nutrition Calculation Engine
 
-The nutrition subsystem provides verified macronutrient calculations, dietary classification, and macro-constrained meal generation.
-
-```mermaid
-flowchart LR
-    Dish["Food Document\n(nutrition field)"] --> Check{"Nutrition Data\nPresent?"}
-    
-    Check -->|No / Calories null| Missing["Flag incompleteData = true\nAdd to missingNutritionDishes\nDisplay: 'Nutrition unavail.'"]
-    Check -->|Yes| MacroMath["Java Arithmetic:\nCalories * Qty\nProtein * Qty\nCarbs * Qty\nFat * Qty\nFiber * Qty"]
-    
-    Missing --> Aggregator["NutritionSummary Response"]
-    MacroMath --> Aggregator
-    
-    Aggregator --> AuditNote{"All Items\nVerified?"}
-    AuditNote -->|Yes| VerifiedBadge["Badge: 'Verified Lab Data'"]
-    AuditNote -->|No| EstimateBadge["Badge: 'Recipe Estimate'\nFootnote: Standards Guideline"]
-```
-
-#### Key Nutrition Capabilities:
-- **Zero Hallucination Policy**: If a dish in the database has no nutritional record, the engine returns `isCompleteData = false` with a clear label (`"Nutrition information unavailable"`). It never invents numbers.
-- **Serving Scale Multipliers**: Total calories, proteins, carbohydrates, and fats scale deterministically with the ordered quantity ($C_{total} = \sum c_i \times q_i$).
-- **Goal-Oriented Filtering**: High-protein and low-calorie searches query MongoDB using numerical operators ($Calories \le Max$ and $Protein \ge Min$).
+Macronutrient calculations are computed directly in Java code within `NutritionServiceImpl`:
+* **Total Energy and Macros**: Scaled by quantity ordered:
+  $$\text{Calories}_{\text{total}} = \sum (\text{calories}_i \times \text{quantity}_i)$$
+* **Missing Data Handling**: If any item in a proposed meal does not have verified nutritional values, `isCompleteData` is set to `false`, and the unmeasured dishes are listed in `missingNutritionDishes`. Incomplete totals are never displayed as exact.
+* **Auditing**: Items are flagged as either `Verified` (laboratory/restaurant standard) or `Estimate` (recipe estimate).
 
 ---
 
-### 3.3 Cart & Financial Checkout Safety Flow
+### 3.3 Cart & Payment Safety Workflow
 
-To prevent accidental charges or unauthorized order placement by an AI model, proposed orders are completely isolated from active shopping carts until explicit human confirmation:
+To ensure payment integrity, the assistant operates on a `proposed_orders` collection that is completely separated from the user's active shopping cart:
 
 ```mermaid
 sequenceDiagram
     autonumber
-    actor Customer as Authenticated Customer
-    participant UI as React UI (Foodie AI Widget)
+    actor Customer as Customer
+    participant UI as React Frontend
     participant AiCtrl as AiAssistantController
-    participant PropSvc as ProposedOrderService
-    participant CartSvc as CartService
-    participant OrderSvc as OrderService
-    participant Razorpay as Razorpay Gateway
+    participant Prop as ProposedOrderService
+    participant Cart as CartService
+    participant Order as OrderService
+    participant Rzp as Razorpay Gateway
     participant DB as MongoDB
 
-    Customer->>UI: Reviews Proposed Meal in Chat
+    note over Customer,UI: User reviews suggested meal in chat
     Customer->>UI: Clicks "Add Proposed Meal to Cart"
     UI->>AiCtrl: POST /api/ai/proposed-order/transfer-to-cart
-    AiCtrl->>PropSvc: transferToCart(userId, sessionId)
-    PropSvc->>DB: Fetch ProposedOrderEntity
-    PropSvc->>DB: Upsert CartEntity with verified item IDs & quantities
-    PropSvc-->>AiCtrl: Transferred item count
+    AiCtrl->>Prop: transferToCart(userId, sessionId)
+    Prop->>DB: Read items from proposed_orders
+    Prop->>Cart: Add items to user's active CartEntity
+    Cart->>DB: Save cart
     AiCtrl-->>UI: 200 OK (Cart updated)
+
+    note over Customer,UI: Standard Checkout Flow
+    Customer->>UI: Goes to Cart & clicks "Proceed to Checkout"
+    Customer->>UI: Fills delivery address & submits order
+    UI->>Order: POST /api/orders/create
+    Order->>DB: Calculate order amount from database prices
+    Order->>Rzp: Create Razorpay order
+    Rzp-->>Order: Return razorpayOrderId
+    Order->>DB: Save order (paymentStatus: "Pending")
+    Order-->>UI: Return order response with razorpayOrderId
     
-    note over UI: Customer navigates to standard Cart & Checkout page
-    Customer->>UI: Clicks "Proceed to Checkout"
-    Customer->>UI: Submits Delivery Address & Details
-    UI->>OrderSvc: POST /api/orders/create (OrderRequest)
-    OrderSvc->>DB: Verify prices from foods collection & create OrderEntity
-    OrderSvc->>Razorpay: razorpayClient.orders.create({amount: total * 100, currency: "INR"})
-    Razorpay-->>OrderSvc: Return razorpayOrderId
-    OrderSvc->>DB: Save OrderEntity with paymentStatus="Pending"
-    OrderSvc-->>UI: OrderResponse with razorpayOrderId
-    
-    Customer->>Razorpay: Completes payment in Razorpay modal
-    Razorpay-->>UI: Returns razorpay_payment_id & signature
-    UI->>OrderSvc: POST /api/orders/verify
-    OrderSvc->>OrderSvc: Cryptographic HMAC-SHA256 signature verification
-    OrderSvc->>DB: Update order status to "Food Preparing", clear user cart
-    OrderSvc-->>UI: 200 OK (Payment Verified)
+    Customer->>Rzp: Completes payment in Razorpay modal
+    Rzp-->>UI: Returns razorpay_payment_id & signature
+    UI->>Order: POST /api/orders/verify
+    Order->>Order: Verify HMAC-SHA256 signature
+    Order->>DB: Update order status, clear user cart
+    Order-->>UI: 200 OK (Payment Verified)
 ```
 
 ---
 
-## 4. Database Schema & Data Models
-
-All data is stored in MongoDB collections within the `foodsResturant` database:
+## 4. Data Models & Entity Relationships
 
 ```mermaid
 erDiagram
@@ -315,46 +289,40 @@ erDiagram
 
 ---
 
-## 5. Security Architecture & Threat Model
+## 5. Security & Validation Controls
 
-| Risk / Threat | Mitigation Mechanism | Implementation Location |
-| :--- | :--- | :--- |
-| **Price Tampering** | Client-supplied prices are strictly ignored. All item totals and subtotals are recalculated from database entities. | `ProposedOrderServiceImpl.java`<br>`OrderServiceImpl.java` |
-| **Unauthorized Data Access** | Every conversation and proposed order lookup verifies that `userId` matches the authenticated JWT principal. | `AiAssistantServiceImpl.java`<br>`UserServiceImp.java` |
-| **Hallucinated Orders** | The AI assistant has no access to the payment gateway or order creation services. Transfer to cart is an explicit user step. | `AiToolRegistry.java`<br>`ProposedOrderService.java` |
-| **External AI Downtime** | If Gemini or OpenAI is unavailable or rate-limited, an internal deterministic NLP fallback executes the exact same tools. | `LlmServiceImpl.java` |
-| **Payment Signature Forgery** | Razorpay payment callbacks verify the HMAC-SHA256 signature using the secret key before marking orders as paid. | `OrderServiceImpl.java` |
-| **Sensitive Credential Exposure** | Database credentials, JWT secret, AWS keys, and Razorpay secrets are bound via environment variables. | `application.properties`<br>`.gitignore` |
+* **Server-side price verification**: Prices supplied by the client or generated in conversation are never trusted during checkout. Final charges are recalculated against database menu prices.
+* **User ownership validation**: Conversation and proposed order operations verify that `userId` matches the authenticated JWT principal.
+* **Payment signature verification**: Razorpay payment responses are cryptographically verified using HMAC-SHA256 signature checks before orders are fulfilled.
+* **Separation of concerns**: The AI engine cannot trigger payment transactions, charge cards, or place finalized orders without explicit user confirmation through the standard checkout flow.
 
 ---
 
-## 6. REST API Endpoint Catalog
+## 6. API Route Summary
 
-### Core Store & Menu Endpoints
-- `GET /api/foods` — Retrieve list of all available food dishes.
-- `GET /api/foods/{id}` — Retrieve detailed information for a single dish.
-- `POST /api/foods` — (Admin) Add new food item with multipart image upload to AWS S3.
-- `DELETE /api/foods/{id}` — (Admin) Delete food item and remove its image from S3.
+### Menu & Catalog
+* `GET /api/foods`: List all active menu items.
+* `GET /api/foods/{id}`: Get details for a single dish.
+* `POST /api/foods`: Add dish with image upload to S3 (Admin).
+* `DELETE /api/foods/{id}`: Remove dish and delete associated image from S3 (Admin).
 
-### AI Assistant Endpoints
-- `POST /api/ai/chat` — Process natural language queries, execute backend tools, and return chat response.
-- `GET /api/ai/conversations/{conversationId}` — Retrieve conversation history for authenticated user or session.
-- `GET /api/ai/proposed-order` — Retrieve current proposed meal plan and server-verified calculations.
-- `PATCH /api/ai/proposed-order` — Mutate proposed order (add, remove, replace, update quantities).
-- `DELETE /api/ai/proposed-order` — Clear current proposed order.
-- `POST /api/ai/proposed-order/transfer-to-cart` — Safely move proposed items into the customer's active shopping cart.
+### Assistant & Nutrition
+* `POST /api/ai/chat`: Process natural-language chat queries and return recommendations.
+* `GET /api/ai/conversations/{conversationId}`: Retrieve conversation history.
+* `GET /api/ai/proposed-order`: Get current proposed order state.
+* `PATCH /api/ai/proposed-order`: Add, remove, update, or replace items in proposed order.
+* `DELETE /api/ai/proposed-order`: Clear proposed order.
+* `POST /api/ai/proposed-order/transfer-to-cart`: Move proposed order items to active cart.
+* `GET /api/nutrition/food/{foodId}`: Fetch nutrition information for a dish.
+* `POST /api/nutrition/calculate`: Calculate nutrition totals for a custom set of items.
 
-### Nutrition Endpoints
-- `GET /api/nutrition/food/{foodId}` — Retrieve verified nutritional data and data source for a dish.
-- `POST /api/nutrition/calculate` — Compute aggregate macros across an arbitrary map of dish IDs and quantities.
-
-### Cart & Checkout Endpoints
-- `GET /api/cart` — Get items in active shopping cart for authenticated user.
-- `POST /api/cart` — Add item to cart.
-- `POST /api/cart/remove` — Decrease item quantity in cart.
-- `DELETE /api/cart` — Clear all items in active cart.
-- `POST /api/orders/create` — Create order entity and initiate Razorpay gateway order.
-- `POST /api/orders/verify` — Verify Razorpay cryptographic payment signature.
-- `GET /api/orders` — List user's historical orders.
-- `GET /api/orders/all` — (Admin) List all customer orders.
-- `PATCH /api/orders/status/{orderId}` — (Admin) Update preparation and delivery status.
+### Cart & Orders
+* `GET /api/cart`: Retrieve current user's cart items.
+* `POST /api/cart`: Add item to cart.
+* `POST /api/cart/remove`: Decrement or remove item from cart.
+* `DELETE /api/cart`: Clear cart.
+* `POST /api/orders/create`: Initiate order and create Razorpay payment order.
+* `POST /api/orders/verify`: Verify Razorpay payment signature and mark order as paid.
+* `GET /api/orders`: Get order history for the authenticated user.
+* `GET /api/orders/all`: View all customer orders (Admin).
+* `PATCH /api/orders/status/{orderId}`: Update delivery status (Admin).

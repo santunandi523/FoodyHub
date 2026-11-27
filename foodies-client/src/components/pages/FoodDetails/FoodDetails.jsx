@@ -61,7 +61,7 @@ const FoodDetails = () => {
                                 </span>
                                 {data.nutrition ? (
                                     <span className={`badge ${data.nutrition.isVerified ? 'bg-success' : 'bg-secondary'}`}>
-                                        {data.nutrition.isVerified ? 'Verified Lab Data' : 'Recipe Estimate'}
+                                        {data.nutrition.isVerified ? 'Verified' : 'Approximate'}
                                     </span>
                                 ) : (
                                     <span className="badge bg-secondary">Unavailable</span>

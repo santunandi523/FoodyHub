@@ -44,6 +44,10 @@ public class SecurityConfig {
         http
                 .cors(Customizer.withDefaults())
                 .csrf(AbstractHttpConfigurer::disable)
+                .headers(headers -> headers
+                        .frameOptions(frame -> frame.deny())
+                        .contentTypeOptions(Customizer.withDefaults())
+                )
                 .authorizeHttpRequests(auth -> auth
                         // Allow CORS preflight (OPTIONS) for all endpoints
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()

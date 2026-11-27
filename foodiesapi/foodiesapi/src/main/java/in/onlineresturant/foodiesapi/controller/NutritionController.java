@@ -16,7 +16,6 @@ import java.util.Map;
 @RestController
 @RequestMapping("/api/nutrition")
 @RequiredArgsConstructor
-@CrossOrigin("*")
 public class NutritionController {
 
     private final NutritionService nutritionService;

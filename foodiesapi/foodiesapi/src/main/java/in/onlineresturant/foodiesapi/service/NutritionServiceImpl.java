@@ -123,10 +123,10 @@ public class NutritionServiceImpl implements NutritionService {
 
         String note = null;
         if (!summary.getIsCompleteData()) {
-            note = "Nutrition information unavailable for: " + String.join(", ", summary.getMissingNutritionDishes())
-                    + ". Totals represent only dishes with verified/estimated data.";
+            note = "Nutrition data not available for: " + String.join(", ", summary.getMissingNutritionDishes())
+                    + ". Values show available items only.";
         } else if (!Boolean.TRUE.equals(summary.getIsVerified())) {
-            note = "Some or all nutritional metrics are estimated from standard recipe guidelines.";
+            note = "Values are approximate based on standard recipe portions.";
         }
 
         return NutritionSummaryResponse.builder()

@@ -60,38 +60,34 @@ public class LlmServiceImpl implements LlmService {
                     .build();
         }
 
-        // Try Live LLM Provider first if configured
+        // If an external LLM is configured, try it first
         if ("gemini".equalsIgnoreCase(aiProvider) && StringUtils.hasText(geminiApiKey) && !geminiApiKey.contains("dummy")) {
             try {
                 LlmExecutionResult res = callGeminiLlm(userMessage, history, userId, sessionId);
                 if (res != null) return res;
             } catch (Exception e) {
-                log.warn("Gemini LLM call failed or timed out: {}. Using deterministic NLP fallback.", e.getMessage());
+                log.warn("Gemini service unavailable: {}. Using local intent parser.", e.getMessage());
             }
         } else if ("openai".equalsIgnoreCase(aiProvider) && StringUtils.hasText(openAiApiKey) && !openAiApiKey.contains("dummy")) {
             try {
                 LlmExecutionResult res = callOpenAiLlm(userMessage, history, userId, sessionId);
                 if (res != null) return res;
             } catch (Exception e) {
-                log.warn("OpenAI LLM call failed or timed out: {}. Using deterministic NLP fallback.", e.getMessage());
+                log.warn("OpenAI service unavailable: {}. Using local intent parser.", e.getMessage());
             }
         }
 
-        // Fallback deterministic NLP engine (always available, executes exact same tools against MongoDB)
+        // Local intent parser for search, swaps, and budget matching
         return executeDeterministicNlp(userMessage, history, userId, sessionId);
     }
 
-    /**
-     * Fallback NLP processor that understands natural language queries, extracts constraints,
-     * and invokes the exact same server tools against MongoDB.
-     */
     private LlmExecutionResult executeDeterministicNlp(String message,
                                                        List<AiConversationEntity.ChatMessage> history,
                                                        String userId,
                                                        String sessionId) {
         String msgLower = message.toLowerCase().trim();
 
-        // 1. Proposed Order Queries: Clear
+        // Clear proposed order
         if (msgLower.contains("clear") && (msgLower.contains("order") || msgLower.contains("meal") || msgLower.contains("cart"))) {
             Map<String, Object> args = Map.of("action", "CLEAR");
             ProposedOrderResponse order = (ProposedOrderResponse) toolRegistry.executeTool(
@@ -103,7 +99,7 @@ public class LlmServiceImpl implements LlmService {
                     .build();
         }
 
-        // 2. Proposed Order Queries: Show / View
+        // View current proposed order
         if ((msgLower.contains("show") || msgLower.contains("view") || msgLower.contains("what is"))
                 && (msgLower.contains("proposed order") || msgLower.contains("proposed meal") || msgLower.contains("my meal"))) {
             ProposedOrderResponse order = (ProposedOrderResponse) toolRegistry.executeTool(
@@ -124,7 +120,7 @@ public class LlmServiceImpl implements LlmService {
                     .build();
         }
 
-        // 3. Replace item in proposed order
+        // Swap or replace item
         if (msgLower.contains("replace")) {
             String replaceWith = extractReplaceTarget(msgLower);
             Map<String, Object> args = new HashMap<>();
@@ -144,7 +140,7 @@ public class LlmServiceImpl implements LlmService {
                     .build();
         }
 
-        // 4. Remove item from proposed order
+        // Remove item from proposed order
         if (msgLower.contains("remove") || msgLower.contains("delete")) {
             String removeTarget = extractRemoveTarget(msgLower);
             Map<String, Object> args = new HashMap<>();
@@ -161,7 +157,7 @@ public class LlmServiceImpl implements LlmService {
                     .build();
         }
 
-        // 5. Quantity update: "Increase quantity of ... to 2"
+        // Update item quantity
         if (msgLower.contains("quantity") || msgLower.contains("increase") || msgLower.contains("decrease") || msgLower.contains("add another")) {
             Integer qty = extractQuantity(msgLower);
             String itemTarget = extractFoodKeyword(msgLower);
@@ -180,8 +176,7 @@ public class LlmServiceImpl implements LlmService {
                     .build();
         }
 
-        // 6. Meal Planning: Budget + People / Spicy / Meal build request
-        // e.g. "I want something spicy for two people under ₹500" or "cheapest combination for three people"
+        // Meal planning based on budget and party size
         if (msgLower.contains("for two") || msgLower.contains("for 2") || msgLower.contains("for three") || msgLower.contains("for 3")
                 || msgLower.contains("combination") || msgLower.contains("build a meal") || (msgLower.contains("under") && msgLower.contains("spicy"))) {
             Double budget = extractBudget(msgLower);
@@ -218,8 +213,7 @@ public class LlmServiceImpl implements LlmService {
                     .build();
         }
 
-        // 7. Nutrition / Calorie queries
-        // e.g. "Build me a meal under 600 calories with at least 30 grams of protein"
+        // Nutrition & calorie queries
         if (msgLower.contains("calorie") || msgLower.contains("protein") || msgLower.contains("nutrition")) {
             Double maxCal = extractCalories(msgLower);
             Double minProt = extractProtein(msgLower);
@@ -262,7 +256,7 @@ public class LlmServiceImpl implements LlmService {
                     .build();
         }
 
-        // 8. General search: "Find vegetarian food under ₹200", "Cheapest pizza", "Spicy food"
+        // General search by keyword, category, or spice
         Double budget = extractBudget(msgLower);
         Boolean isVeg = extractDietaryPreference(msgLower);
         String spice = extractSpicePreference(msgLower);
@@ -308,15 +302,12 @@ public class LlmServiceImpl implements LlmService {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
 
-        // System prompt and context
+        // Assistant instructions
         Map<String, Object> systemInstruction = Map.of(
                 "parts", List.of(Map.of("text",
-                        "You are Foodie AI, an intelligent food ordering and nutrition assistant for Foodies restaurant.\n" +
-                        "CRITICAL RULES:\n" +
-                        "1. Use tools to search real menu items from MongoDB. NEVER hallucinate food items, prices, or nutrition.\n" +
-                        "2. Delivery charge is ₹10 and tax is 10%. Clearly label subtotals as estimates until full checkout.\n" +
-                        "3. Do NOT automatically place orders or execute payments. The user must review and click Add to Cart.\n" +
-                        "4. Always invoke backend tools when user asks for search, meal plan, order modification, or nutrition."
+                        "You are Foodie AI, a friendly assistant for the Foodies online restaurant.\n" +
+                        "Help users find dishes, suggest meal combos based on their budget or diet, and answer nutrition questions.\n" +
+                        "Delivery charge is ₹10 and tax is 10%. Keep replies helpful and concise."
                 ))
         );
 
@@ -372,9 +363,9 @@ public class LlmServiceImpl implements LlmService {
 
         List<Map<String, String>> messages = new ArrayList<>();
         messages.add(Map.of("role", "system", "content",
-                "You are Foodie AI, an intelligent food ordering and nutrition assistant for Foodies restaurant.\n" +
-                "Always recommend dishes from live menu. Never invent prices. Deliver charge is ₹10 and tax 10%.\n" +
-                "Never place orders or bypass checkout."
+                "You are Foodie AI, an ordering assistant for the Foodies restaurant.\n" +
+                "Help customers discover dishes, plan meals within their budget, and check nutritional details.\n" +
+                "Delivery charge is ₹10 and tax is 10%."
         ));
 
         if (history != null) {

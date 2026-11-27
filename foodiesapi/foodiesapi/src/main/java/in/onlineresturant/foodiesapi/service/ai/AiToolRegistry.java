@@ -29,9 +29,7 @@ public class AiToolRegistry {
     public static final String TOOL_MODIFY_PROPOSED_ORDER = "modifyProposedOrder";
     public static final String TOOL_GET_PROPOSED_ORDER_SUMMARY = "getProposedOrderSummary";
 
-    /**
-     * Executes a tool with validated parameters.
-     */
+    // Dispatch tool execution by name
     public Object executeTool(String toolName, Map<String, Object> args, String userId, String sessionId) {
         if (args == null) args = Collections.emptyMap();
 
@@ -50,12 +48,12 @@ public class AiToolRegistry {
                         .build();
                 List<FoodResponse> results = foodSearchService.searchFoodResponses(criteria);
                 if (results.isEmpty()) {
-                    // Provide helpful available alternatives
+                    // Return nearby suggestions if search had no direct matches
                     List<FoodResponse> alternatives = foodSearchService.searchFoodResponses(
                             FoodSearchCriteria.builder().availableOnly(true).limit(4).build());
                     Map<String, Object> response = new HashMap<>();
                     response.put("found", false);
-                    response.put("message", "No dishes exactly matched your criteria. Here are popular available alternatives:");
+                    response.put("message", "No dishes matched those filters. Here are some popular options:");
                     response.put("alternatives", alternatives);
                     return response;
                 }
@@ -97,7 +95,7 @@ public class AiToolRegistry {
                 res.put("available", food.getAvailable());
                 res.put("price", food.getPrice());
                 if (info == null || info.getCalories() == null) {
-                    res.put("status", "Nutrition information unavailable for this dish.");
+                    res.put("status", "Nutrition details not available for this item.");
                 } else {
                     res.put("isVerified", info.getIsVerified());
                     res.put("dataSource", info.getDataSource());

@@ -104,7 +104,7 @@ public class NutritionServiceTest {
 
         NutritionSummaryResponse response = nutritionService.convertToResponse(summary);
         assertNotNull(response.getNote());
-        assertTrue(response.getNote().contains("Nutrition information unavailable"));
+        assertTrue(response.getNote().contains("Nutrition data not available"));
     }
 
     @Test

@@ -74,32 +74,67 @@ public class OrderServiceImpl implements OrderService {
 
     @Override
     public void verifyPayment(Map<String, String> paymentData, String status) {
-        String razorpayOrderId=paymentData.get("razorpay_order_id");
-        OrderEntity existingOrder= orderRepository.findByRazorpayOrderId(razorpayOrderId)
-                 .orElseThrow(()->new RuntimeException("Order Not Found"));
-        existingOrder.setPaymentStatus(status);
-        existingOrder.setRazorpaySignature(paymentData.get("razorpay_signature"));
-        existingOrder.setRazorpayPaymentId(paymentData.get("razorpay_payment_id"));
-        orderRepository.save(existingOrder);
+        String razorpayOrderId = paymentData.get("razorpay_order_id");
+        String razorpayPaymentId = paymentData.get("razorpay_payment_id");
+        String razorpaySignature = paymentData.get("razorpay_signature");
 
-        if("paid".equalsIgnoreCase(status)) {
-            cartRepository.deleteByUserId(existingOrder.getUserId());
+        OrderEntity existingOrder = orderRepository.findByRazorpayOrderId(razorpayOrderId)
+                 .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                         org.springframework.http.HttpStatus.NOT_FOUND, "Order not found with order ID: " + razorpayOrderId));
+
+        // Verify cryptographic Razorpay signature if live credentials are configured
+        if (RAZORPAY_SECRET_KEY != null && !RAZORPAY_SECRET_KEY.isEmpty() && !RAZORPAY_SECRET_KEY.contains("dummy")) {
+            if (razorpaySignature == null || razorpayPaymentId == null) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "Missing payment verification parameters");
+            }
+            try {
+                JSONObject attributes = new JSONObject();
+                attributes.put("razorpay_order_id", razorpayOrderId);
+                attributes.put("razorpay_payment_id", razorpayPaymentId);
+                attributes.put("razorpay_signature", razorpaySignature);
+                boolean isValid = com.razorpay.Utils.verifyPaymentSignature(attributes, RAZORPAY_SECRET_KEY);
+                if (!isValid) {
+                    throw new org.springframework.web.server.ResponseStatusException(
+                            org.springframework.http.HttpStatus.BAD_REQUEST, "Invalid payment signature verification");
+                }
+            } catch (RazorpayException e) {
+                throw new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.BAD_REQUEST, "Payment signature verification failed: " + e.getMessage());
+            }
         }
 
+        existingOrder.setPaymentStatus(status);
+        existingOrder.setRazorpaySignature(razorpaySignature);
+        existingOrder.setRazorpayPaymentId(razorpayPaymentId);
+        orderRepository.save(existingOrder);
+
+        if ("paid".equalsIgnoreCase(status)) {
+            cartRepository.deleteByUserId(existingOrder.getUserId());
+        }
     }
 
     @Override
     public List<OrderResponse> getuserOrders() {
-        String loggedInUserId=userService.findByUserId();
-        List<OrderEntity> list=orderRepository.findByUserId(loggedInUserId);
+        String loggedInUserId = userService.findByUserId();
+        List<OrderEntity> list = orderRepository.findByUserId(loggedInUserId);
 
-        List<OrderResponse> responses = list.stream().map(entity->convertToResponse(entity)).collect(Collectors.toList());
+        List<OrderResponse> responses = list.stream().map(entity -> convertToResponse(entity)).collect(Collectors.toList());
 
         return responses;
     }
 
     @Override
     public void removeOrder(String orderId) {
+        String loggedInUserId = userService.findByUserId();
+        OrderEntity existingOrder = orderRepository.findById(orderId)
+                .orElseThrow(() -> new org.springframework.web.server.ResponseStatusException(
+                        org.springframework.http.HttpStatus.NOT_FOUND, "Order not found"));
+        // Prevent IDOR: Ensure only the order owner can delete their order
+        if (!loggedInUserId.equals(existingOrder.getUserId())) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                    org.springframework.http.HttpStatus.FORBIDDEN, "Unauthorized: You cannot delete another user's order");
+        }
         orderRepository.deleteById(orderId);
     }
 
