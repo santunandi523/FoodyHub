@@ -1,4 +1,4 @@
-import foodies from './Foodies.png'
+import foodies from './foodies.png'
 import percel from './percel.png'
 import upload from './upload.png'
 
