@@ -14,14 +14,12 @@ public class MongoConfig extends AbstractMongoClientConfiguration {
     @Value("${spring.data.mongodb.uri}")
     private String mongoUri;
 
-    /**
-     * This explicitly sets the database name.
-     * Regardless of application.properties or IntelliJ run configuration,
-     * ALL data will always be stored in the "foodsResturant" database.
-     */
+    @Value("${spring.data.mongodb.database:foodsResturant}")
+    private String databaseName;
+
     @Override
     protected String getDatabaseName() {
-        return "foodsResturant";
+        return (databaseName != null && !databaseName.isEmpty()) ? databaseName : "foodsResturant";
     }
 
     @Override
